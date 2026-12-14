@@ -89,7 +89,7 @@
                             <span class="font-bold text-base tracking-tight block leading-none">MatchCompass</span>
                             <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                Saved to this browser
+                                <span id="save-status-label">Saved to this browser</span>
                             </span>
                         </div>
                     </button>
@@ -115,6 +115,11 @@
 
                 <!-- Right Header Controls: Excel Export + Settings + Light/Dark Toggle -->
                 <div class="flex items-center gap-2">
+                    <button id="auth-button" onclick="handleAuthButton()" aria-label="Sign in to sync your data" title="Sign in to sync your data" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                        <i id="auth-icon" data-lucide="log-in" class="w-4 h-4"></i>
+                        <span id="auth-button-label" class="hidden sm:inline">Sign in</span>
+                    </button>
+
                     <button onclick="exportToExcel()" title="Export to Excel (.xlsx)" class="hidden sm:flex px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold transition-colors items-center gap-1.5">
                         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                         <span class="hidden lg:inline">Export Excel</span>
@@ -651,6 +656,21 @@
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'matchcompass_v1';
+        const ACCOUNT_STORAGE_PREFIX = `${STORAGE_KEY}_user_`;
+        const FIREBASE_CONFIG = {
+            apiKey: 'YOUR_FIREBASE_API_KEY',
+            authDomain: 'YOUR_FIREBASE_PROJECT_ID.firebaseapp.com',
+            projectId: 'YOUR_FIREBASE_PROJECT_ID',
+            appId: 'YOUR_FIREBASE_APP_ID'
+        };
+        const FIREBASE_SDK_VERSION = '11.10.0';
+        let auth = null;
+        let db = null;
+        let currentUser = null;
+        let cloudSyncReady = false;
+        let hasPendingAccountChanges = false;
+        let cloudSyncTimer = null;
+        let authStateVersion = 0;
 
         const PRESET_CATEGORIES = [
             { id: 'c_loc', name: 'Location & Lifestyle', weight: 25 },
@@ -728,27 +748,36 @@
         function initApp() {
             try {
                 const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-                if (saved) {
-                    state.darkMode = !!saved.darkMode;
-                    state.scaleMax = saved.scaleMax === 5 ? 5 : 10;
-                    state.categories = Array.isArray(saved.categories) && saved.categories.length
-                        ? saved.categories
-                        : structuredClone(PRESET_CATEGORIES);
-                    state.programs = Array.isArray(saved.programs)
-                        ? saved.programs
-                        : structuredClone(SAMPLE_PROGRAMS);
-                    if (saved.selectedImpressionId) {
-                        state.selectedImpressionId = saved.selectedImpressionId;
-                    }
-                } else {
-                    state.categories = structuredClone(PRESET_CATEGORIES);
-                    state.programs = structuredClone(SAMPLE_PROGRAMS);
-                }
+                applySavedState(saved);
             } catch (e) {
-                state.categories = structuredClone(PRESET_CATEGORIES);
-                state.programs = structuredClone(SAMPLE_PROGRAMS);
+                applySavedState(null);
             }
 
+            renderApp();
+            initFirebase();
+        }
+
+        function applySavedState(saved) {
+            if (saved && typeof saved === 'object') {
+                state.darkMode = !!saved.darkMode;
+                state.scaleMax = saved.scaleMax === 5 ? 5 : 10;
+                state.categories = Array.isArray(saved.categories) && saved.categories.length
+                    ? saved.categories
+                    : structuredClone(PRESET_CATEGORIES);
+                state.programs = Array.isArray(saved.programs)
+                    ? saved.programs
+                    : structuredClone(SAMPLE_PROGRAMS);
+                state.selectedImpressionId = saved.selectedImpressionId || 'p_1';
+            } else {
+                state.darkMode = false;
+                state.scaleMax = 10;
+                state.categories = structuredClone(PRESET_CATEGORIES);
+                state.programs = structuredClone(SAMPLE_PROGRAMS);
+                state.selectedImpressionId = 'p_1';
+            }
+        }
+
+        function renderApp() {
             // Ensure every program has an impressions object initialized
             state.programs.forEach(ensureProgramImpressions);
             if (!state.programs.some(p => p.id === state.selectedImpressionId) && state.programs.length > 0) {
@@ -759,7 +788,7 @@
             initSimulator();
             renderImpressionsPage();
             renderRankList();
-            switchPage('guide');
+            switchPage(state.page);
             lucide.createIcons();
         }
 
@@ -779,14 +808,238 @@
 
         function persist() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                    darkMode: state.darkMode,
-                    scaleMax: state.scaleMax,
-                    categories: state.categories,
-                    programs: state.programs,
-                    selectedImpressionId: state.selectedImpressionId
-                }));
-            } catch (e) {}
+                localStorage.setItem(getStorageKey(), JSON.stringify(getAppData()));
+            } catch (e) {
+                console.error('Could not save MatchCompass data to this browser.', e);
+                notify('Could not save to this browser. Export a backup to protect your changes.');
+            }
+
+            if (currentUser) {
+                hasPendingAccountChanges = true;
+                if (cloudSyncReady) {
+                    clearTimeout(cloudSyncTimer);
+                    cloudSyncTimer = setTimeout(syncToCloud, 700);
+                }
+            }
+        }
+
+        function getStorageKey() {
+            return currentUser ? `${ACCOUNT_STORAGE_PREFIX}${currentUser.uid}` : STORAGE_KEY;
+        }
+
+        function getAppData() {
+            return {
+                darkMode: state.darkMode,
+                scaleMax: state.scaleMax,
+                categories: state.categories,
+                programs: state.programs,
+                selectedImpressionId: state.selectedImpressionId
+            };
+        }
+
+        function isFirebaseConfigured() {
+            return Object.values(FIREBASE_CONFIG).every(value => value && !value.startsWith('YOUR_'));
+        }
+
+        async function initFirebase() {
+            if (!isFirebaseConfigured()) {
+                setStorageStatus('Saved to this browser');
+                return;
+            }
+
+            try {
+                await loadFirebaseSdk();
+                if (!window.firebase?.initializeApp || !window.firebase?.auth || !window.firebase?.firestore) {
+                    throw new Error('Firebase SDK did not initialize.');
+                }
+                if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+                auth = firebase.auth();
+                db = firebase.firestore();
+                await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+                auth.onAuthStateChanged(handleAuthStateChange);
+            } catch (error) {
+                console.error('Could not initialize Firebase.', error);
+                setStorageStatus('Sign-in unavailable');
+                notify('Could not initialize sign-in. Please try again later.');
+            }
+        }
+
+        function loadFirebaseSdk() {
+            const baseUrl = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
+            return loadFirebaseScript(`${baseUrl}/firebase-app-compat.js`)
+                .then(() => loadFirebaseScript(`${baseUrl}/firebase-auth-compat.js`))
+                .then(() => loadFirebaseScript(`${baseUrl}/firebase-firestore-compat.js`));
+        }
+
+        function loadFirebaseScript(src) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = resolve;
+                script.onerror = () => reject(new Error(`Could not load Firebase script: ${src}`));
+                document.head.appendChild(script);
+            });
+        }
+
+        async function handleAuthStateChange(user) {
+            const version = ++authStateVersion;
+            clearTimeout(cloudSyncTimer);
+            cloudSyncReady = false;
+            hasPendingAccountChanges = false;
+
+            if (!user) {
+                const signedOutUid = currentUser?.uid;
+                currentUser = null;
+                if (signedOutUid) {
+                    try {
+                        localStorage.removeItem(`${ACCOUNT_STORAGE_PREFIX}${signedOutUid}`);
+                    } catch (error) {
+                        console.error('Could not clear the signed-in account cache from this browser.', error);
+                        notify('Could not clear this account’s local cache. Clear browser storage on shared devices.');
+                    }
+                }
+                try {
+                    applySavedState(JSON.parse(localStorage.getItem(STORAGE_KEY)));
+                } catch (error) {
+                    applySavedState(null);
+                }
+                renderApp();
+                renderAuthButton();
+                setStorageStatus('Saved to this browser');
+                return;
+            }
+
+            currentUser = user;
+            renderAuthButton();
+            setStorageStatus('Syncing your account…');
+
+            try {
+                const userDoc = db.collection('users').doc(user.uid);
+                const snapshot = await userDoc.get();
+                if (version !== authStateVersion) return;
+
+                if (snapshot.exists && snapshot.data()?.appState) {
+                    applySavedState(snapshot.data().appState);
+                    renderApp();
+                    cacheAccountData(user.uid, getAppData());
+                    cloudSyncReady = true;
+                    setStorageStatus('Synced to your account');
+                } else {
+                    const cachedState = readAccountCache(user.uid);
+                    if (cachedState) {
+                        applySavedState(cachedState);
+                        renderApp();
+                    }
+                    cloudSyncReady = true;
+                    await syncToCloud();
+                }
+            } catch (error) {
+                if (version !== authStateVersion) return;
+                console.error('Could not load MatchCompass data from Firebase.', error);
+                cloudSyncReady = false;
+                const cachedState = readAccountCache(user.uid);
+                if (cachedState) {
+                    applySavedState(cachedState);
+                    renderApp();
+                }
+                setStorageStatus('Cloud sync failed');
+                notify('Could not sync your account. Your browser copy is still available.');
+            }
+        }
+
+        async function syncToCloud() {
+            if (!currentUser || !cloudSyncReady) return false;
+            const userAtStart = currentUser;
+            setStorageStatus('Syncing your account…');
+            try {
+                const appState = getAppData();
+                await db.collection('users').doc(userAtStart.uid).set({
+                    appState,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                if (currentUser?.uid === userAtStart.uid) {
+                    cacheAccountData(userAtStart.uid, appState);
+                    hasPendingAccountChanges = false;
+                    setStorageStatus('Synced to your account');
+                }
+                return true;
+            } catch (error) {
+                console.error('Could not sync MatchCompass data to Firebase.', error);
+                setStorageStatus('Cloud sync failed');
+                notify('Cloud sync failed. Your browser copy is still available.');
+                return false;
+            }
+        }
+
+        function cacheAccountData(uid, appState) {
+            try {
+                localStorage.setItem(`${ACCOUNT_STORAGE_PREFIX}${uid}`, JSON.stringify(appState));
+            } catch (error) {
+                console.error('Could not cache the signed-in account data in this browser.', error);
+                notify('Cloud sync is on, but this browser could not cache a local copy.');
+            }
+        }
+
+        function readAccountCache(uid) {
+            try {
+                const cached = JSON.parse(localStorage.getItem(`${ACCOUNT_STORAGE_PREFIX}${uid}`));
+                return cached && typeof cached === 'object' ? cached : null;
+            } catch (error) {
+                console.error('Could not read the signed-in account cache from this browser.', error);
+                return null;
+            }
+        }
+
+        function setStorageStatus(message) {
+            const status = document.getElementById('save-status-label');
+            if (status) status.textContent = message;
+        }
+
+        function renderAuthButton() {
+            const label = document.getElementById('auth-button-label');
+            const icon = document.getElementById('auth-icon');
+            const button = document.getElementById('auth-button');
+            if (!label || !icon || !button) return;
+            label.textContent = currentUser ? 'Sign out' : 'Sign in';
+            icon.setAttribute('data-lucide', currentUser ? 'log-out' : 'log-in');
+            button.title = currentUser ? `Signed in as ${currentUser.email || 'Google account'}; click to sign out` : 'Sign in to sync your data';
+            button.setAttribute('aria-label', button.title);
+            lucide.createIcons();
+        }
+
+        async function handleAuthButton() {
+            if (!auth) {
+                notify(isFirebaseConfigured()
+                    ? 'Google sign-in is unavailable. Check the Firebase setup and reload the page.'
+                    : 'Google sign-in is not configured yet. Follow the Firebase setup in README.md.');
+                return;
+            }
+
+            try {
+                if (currentUser) {
+                    clearTimeout(cloudSyncTimer);
+                    if (cloudSyncReady) {
+                        if (!await syncToCloud()) return;
+                    } else if (hasPendingAccountChanges) {
+                        notify('Your changes are not synced yet. Please wait for the connection and try again.');
+                        return;
+                    }
+                    await auth.signOut();
+                } else {
+                    const provider = new firebase.auth.GoogleAuthProvider();
+                    provider.setCustomParameters({ prompt: 'select_account' });
+                    if (window.matchMedia('(max-width: 640px)').matches) {
+                        await auth.signInWithRedirect(provider);
+                    } else {
+                        await auth.signInWithPopup(provider);
+                    }
+                }
+            } catch (error) {
+                console.error('Google sign-in action failed.', error);
+                notify(error.code === 'auth/popup-blocked'
+                    ? 'Allow pop-ups to sign in with Google.'
+                    : 'Could not complete Google sign-in. Please try again.');
+            }
         }
 
         function toggleDarkMode() {

@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function validUserDocument() {
+        let data = request.resource.data;
+        let appState = data.appState;
+        return data.keys().hasOnly(['appState', 'updatedAt'])
+          && data.keys().hasAll(['appState', 'updatedAt'])
+          && data.updatedAt == request.time
+          && appState is map
+          && appState.keys().hasOnly([
+            'darkMode',
+            'scaleMax',
+            'categories',
+            'programs',
+            'selectedImpressionId'
+          ])
+          && appState.keys().hasAll([
+            'darkMode',
+            'scaleMax',
+            'categories',
+            'programs',
+            'selectedImpressionId'
+          ])
+          && appState.darkMode is bool
+          && appState.scaleMax is int
+          && appState.scaleMax in [5, 10]
+          && appState.categories is list
+          && appState.categories.size() <= 100
+          && appState.programs is list
+          && appState.programs.size() <= 1000
+          && appState.selectedImpressionId is string;
+      }
+
+      allow get: if isOwner();
+      allow list: if false;
+      allow create, update: if isOwner() && validUserDocument();
+      allow delete: if false;
+    }
+  }
+}
