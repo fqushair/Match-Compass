@@ -89,7 +89,7 @@
                             <span class="font-bold text-base tracking-tight block leading-none">MatchCompass</span>
                             <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                Saved to this browser
+                                <span id="save-status">Saved to this browser</span>
                             </span>
                         </div>
                     </button>
@@ -113,8 +113,15 @@
                     </button>
                 </nav>
 
-                <!-- Right Header Controls: Excel Export + Settings + Light/Dark Toggle -->
+                <!-- Right Header Controls: Authentication + Excel Export + Settings + Theme -->
                 <div class="flex items-center gap-2">
+                    <button id="google-sign-in-button" onclick="handleSignIn()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                        <span class="hidden sm:inline">Sign in with Google</span>
+                        <span class="sm:hidden">Sign in</span>
+                    </button>
+                    <button id="google-sign-out-button" onclick="handleSignOut()" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                        Sign out
+                    </button>
                     <button onclick="exportToExcel()" title="Export to Excel (.xlsx)" class="hidden sm:flex px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold transition-colors items-center gap-1.5">
                         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                         <span class="hidden lg:inline">Export Excel</span>
@@ -606,7 +613,7 @@
                 <!-- SECTION 3: DATA & BACKUPS -->
                 <div id="sec-backup" class="hidden space-y-5">
                     <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                        <strong>How Saving Works:</strong> Your list saves automatically in this browser—no account needed. To move your list to another computer or keep a permanent copy, export an <strong>Excel (.xlsx)</strong> spreadsheet or download a <strong>Backup (.json)</strong> file.
+                        <strong>How Saving Works:</strong> When signed in, your list syncs to your account. When signed out, it saves in this browser. You can also export an <strong>Excel (.xlsx)</strong> spreadsheet or download a <strong>Backup (.json)</strong> file.
                     </div>
 
                     <div class="flex flex-wrap gap-3">
@@ -622,6 +629,11 @@
                             <i data-lucide="upload" class="w-4 h-4"></i>
                             <span>Restore Backup (.json)</span>
                             <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden">
+                        </label>
+                        <label class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer">
+                            <i data-lucide="file-up" class="w-4 h-4"></i>
+                            <span>Import Excel (.xlsx)</span>
+                            <input type="file" accept=".xlsx,.xls" onchange="importFromExcel(event)" class="hidden">
                         </label>
                     </div>
 
@@ -725,42 +737,60 @@
         // -----------------------------------------------------------------
         // 1. STORAGE & THEME
         // -----------------------------------------------------------------
-        function initApp() {
-            try {
-                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-                if (saved) {
-                    state.darkMode = !!saved.darkMode;
-                    state.scaleMax = saved.scaleMax === 5 ? 5 : 10;
-                    state.categories = Array.isArray(saved.categories) && saved.categories.length
-                        ? saved.categories
-                        : structuredClone(PRESET_CATEGORIES);
-                    state.programs = Array.isArray(saved.programs)
-                        ? saved.programs
-                        : structuredClone(SAMPLE_PROGRAMS);
-                    if (saved.selectedImpressionId) {
-                        state.selectedImpressionId = saved.selectedImpressionId;
-                    }
-                } else {
-                    state.categories = structuredClone(PRESET_CATEGORIES);
-                    state.programs = structuredClone(SAMPLE_PROGRAMS);
-                }
-            } catch (e) {
-                state.categories = structuredClone(PRESET_CATEGORIES);
-                state.programs = structuredClone(SAMPLE_PROGRAMS);
-            }
+        function createDefaultSnapshot() {
+            return {
+                darkMode: false,
+                scaleMax: 10,
+                categories: structuredClone(PRESET_CATEGORIES),
+                programs: structuredClone(SAMPLE_PROGRAMS),
+                selectedImpressionId: 'p_1'
+            };
+        }
 
-            // Ensure every program has an impressions object initialized
+        function applySnapshot(saved) {
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+                throw new Error('Saved MatchCompass data is invalid.');
+            }
+            state.darkMode = !!saved.darkMode;
+            state.scaleMax = saved.scaleMax === 5 ? 5 : 10;
+            state.categories = Array.isArray(saved.categories) && saved.categories.length
+                ? saved.categories
+                : structuredClone(PRESET_CATEGORIES);
+            state.programs = Array.isArray(saved.programs)
+                ? saved.programs
+                : structuredClone(SAMPLE_PROGRAMS);
+            state.selectedImpressionId = saved.selectedImpressionId || state.programs[0]?.id || '';
             state.programs.forEach(ensureProgramImpressions);
             if (!state.programs.some(p => p.id === state.selectedImpressionId) && state.programs.length > 0) {
                 state.selectedImpressionId = state.programs[0].id;
             }
-
             applyTheme();
             initSimulator();
             renderImpressionsPage();
             renderRankList();
-            switchPage('guide');
+            switchPage(state.page);
             lucide.createIcons();
+        }
+
+        function readLocalSnapshot(key = STORAGE_KEY) {
+            try {
+                const raw = localStorage.getItem(key);
+                const saved = raw ? JSON.parse(raw) : null;
+                return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
+            } catch (error) {
+                console.error('Could not read saved MatchCompass data:', error);
+                return null;
+            }
+        }
+
+        function loadLocalSnapshot() {
+            applySnapshot(readLocalSnapshot() || createDefaultSnapshot());
+        }
+
+        function initApp() {
+            loadLocalSnapshot();
+            window.matchCompassAppInitialized = true;
+            window.dispatchEvent(new Event('matchcompass-ready'));
         }
 
         function ensureProgramImpressions(prog) {
@@ -778,15 +808,28 @@
         }
 
         function persist() {
+            const snapshot = getSnapshot();
+            const userId = window.firebaseUserId;
+            const storageKey = userId ? `${STORAGE_KEY}_user_${userId}` : STORAGE_KEY;
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                    darkMode: state.darkMode,
-                    scaleMax: state.scaleMax,
-                    categories: state.categories,
-                    programs: state.programs,
-                    selectedImpressionId: state.selectedImpressionId
-                }));
-            } catch (e) {}
+                localStorage.setItem(storageKey, JSON.stringify(snapshot));
+            } catch (error) {
+                console.error('Could not save MatchCompass data in this browser:', error);
+                notify('Could not save a local copy. Check browser storage settings.');
+            }
+            if (typeof window.queueCloudSave === 'function') {
+                window.queueCloudSave(snapshot);
+            }
+        }
+
+        function getSnapshot() {
+            return {
+                darkMode: state.darkMode,
+                scaleMax: state.scaleMax,
+                categories: state.categories,
+                programs: state.programs,
+                selectedImpressionId: state.selectedImpressionId
+            };
         }
 
         function toggleDarkMode() {
@@ -1524,6 +1567,118 @@
             notify('Exported My-Residency-Rank-Order-List.xlsx');
         }
 
+        async function importFromExcel(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+
+            try {
+                if (typeof XLSX === 'undefined') {
+                    throw new Error('The Excel library is still loading. Please try again in a moment.');
+                }
+                const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+                const requiredSheets = ['Ranked List & Scores', 'Interview Impressions', 'Category Weights'];
+                if (!requiredSheets.every(name => workbook.Sheets[name])) {
+                    throw new Error('Choose a MatchCompass workbook exported from this app.');
+                }
+
+                const rowsForSheet = name => XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: '', raw: false });
+                const rankedRows = rowsForSheet('Ranked List & Scores');
+                const impressionRows = rowsForSheet('Interview Impressions');
+                const categoryRows = rowsForSheet('Category Weights');
+                if (!rankedRows.length || !Object.hasOwn(rankedRows[0], 'Program Name')) {
+                    throw new Error('The workbook is missing the Program Name column.');
+                }
+                const categories = categoryRows.map((row, index) => {
+                    const name = String(row['Evaluation Category'] || '').trim();
+                    const weightValue = String(row['Weight (%)'] || '').trim();
+                    const weight = Number(weightValue);
+                    if (!name || !weightValue || !Number.isFinite(weight) || weight < 0 || weight > 100) {
+                        throw new Error('The workbook contains an invalid category name or weight.');
+                    }
+                    return { id: `c_import_${index + 1}`, name, weight };
+                });
+                if (!categories.length) {
+                    throw new Error('The workbook does not contain any evaluation categories.');
+                }
+                if (new Set(categories.map(category => category.name)).size !== categories.length) {
+                    throw new Error('Category names must be unique in the workbook.');
+                }
+
+                const scaleValue = String(categoryRows[0]['Rating Scale'] || '').match(/1\s+to\s+(5|10)/i);
+                const headerScale = rankedRows.flatMap(row => Object.keys(row))
+                    .map(header => header.match(/\[1-(5|10)\]$/))
+                    .find(Boolean);
+                const scaleMax = Number(scaleValue?.[1] || headerScale?.[1] || 10);
+                const impressionsByName = new Map();
+                impressionRows.forEach(row => {
+                    const name = String(row['Program Name'] || '').trim();
+                    if (!name || name === 'No interview notes recorded yet') return;
+                    if (!impressionsByName.has(name)) impressionsByName.set(name, []);
+                    impressionsByName.get(name).push(row);
+                });
+
+                const programs = rankedRows
+                    .filter(row => {
+                        const name = String(row['Program Name'] || '').trim();
+                        return name && name !== 'No programs added yet';
+                    })
+                    .map((row, index) => {
+                        const name = String(row['Program Name']).trim();
+                        const impression = impressionsByName.get(name)?.shift() || {};
+                        const scoreColumns = Object.keys(row);
+                        const scores = {};
+                        categories.forEach(category => {
+                            const column = scoreColumns.find(header => {
+                                const weightPart = header.lastIndexOf(' (');
+                                return weightPart >= 0
+                                    && header.slice(0, weightPart) === category.name
+                                    && /\(\d+%\)\s+\[1-(5|10)\]$/.test(header.slice(weightPart + 1));
+                            });
+                            const score = column ? Number(row[column]) : NaN;
+                            if (Number.isFinite(score) && score >= 1 && score <= scaleMax) {
+                                scores[category.id] = score;
+                            }
+                        });
+                        const program = {
+                            id: `p_import_${Date.now()}_${index}`,
+                            name,
+                            city: String(row['City / State'] || ''),
+                            notes: String(row['Summary Notes'] || ''),
+                            scores,
+                            impressions: {
+                                date: String(impression['Interview Date'] || ''),
+                                format: String(impression.Format || 'In-Person'),
+                                gutCheck: String(impression['Gut Check'] || 'Solid Contender'),
+                                vibe: String(impression['Resident Vibe & Camaderie'] || ''),
+                                leadership: String(impression['Leadership, Faculty & Teaching'] || ''),
+                                schedule: String(impression['Schedule, Call & Wellness'] || ''),
+                                flags: String(impression['Green Flags / Red Flags'] || '')
+                            }
+                        };
+                        return program;
+                    });
+
+                if (state.programs.length && !window.confirm('Replace your current list with the programs in this workbook?')) {
+                    return;
+                }
+                state.categories = categories;
+                state.scaleMax = scaleMax;
+                state.programs = programs;
+                state.expandedIds = {};
+                state.selectedImpressionId = programs[0]?.id || '';
+                persist();
+                renderSettings();
+                renderRankList();
+                renderImpressionsPage();
+                notify(`Imported ${programs.length} ${programs.length === 1 ? 'program' : 'programs'} from Excel`);
+            } catch (error) {
+                console.error('Excel import failed:', error);
+                notify(error.message || 'Could not import this Excel file.');
+            } finally {
+                e.target.value = '';
+            }
+        }
+
         // -----------------------------------------------------------------
         // 6. SETTINGS MODAL (WEIGHTS, SCALE, BACKUP)
         // -----------------------------------------------------------------
@@ -1734,6 +1889,191 @@
         }
 
         window.addEventListener('DOMContentLoaded', initApp);
+        window.matchCompass = {
+            applySnapshot,
+            createDefaultSnapshot,
+            getSnapshot,
+            getLocalSnapshot: () => readLocalSnapshot(),
+            getAccountSnapshot: userId => readLocalSnapshot(`${STORAGE_KEY}_user_${userId}`),
+            hasLocalData: () => !!readLocalSnapshot(),
+            loadLocalSnapshot
+        };
+    </script>
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            onAuthStateChanged,
+            signInWithPopup,
+            signOut
+        } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+        import {
+            doc,
+            getDoc,
+            getFirestore,
+            serverTimestamp,
+            setDoc
+        } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+        const firebaseConfig = {
+            apiKey: 'AIzaSyDxzQ6SOXXNAPqUo2rEBtracR5JpqkxEOk',
+            authDomain: 'match-compass.firebaseapp.com',
+            projectId: 'match-compass',
+            storageBucket: 'match-compass.firebasestorage.app',
+            messagingSenderId: '617195700852',
+            appId: '1:617195700852:web:6237ed6b10c2d01c264721'
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+        const signInButton = document.getElementById('google-sign-in-button');
+        const signOutButton = document.getElementById('google-sign-out-button');
+        const saveStatus = document.getElementById('save-status');
+        const appReady = window.matchCompassAppInitialized
+            ? Promise.resolve()
+            : new Promise(resolve => window.addEventListener('matchcompass-ready', resolve, { once: true }));
+
+        let activeUser = null;
+        let cloudReady = false;
+        let pendingSaveTimer = null;
+        let saveQueue = Promise.resolve();
+
+        function setSaveStatus(text) {
+            saveStatus.textContent = text;
+            saveStatus.title = text;
+        }
+
+        function cacheAccountSnapshot(userId, snapshot) {
+            try {
+                localStorage.setItem(`matchcompass_v1_user_${userId}`, JSON.stringify(snapshot));
+            } catch (error) {
+                console.error('Could not cache account data in this browser:', error);
+            }
+        }
+
+        async function loadAccount(user) {
+            await appReady;
+            if (!user) {
+                clearTimeout(pendingSaveTimer);
+                activeUser = null;
+                cloudReady = false;
+                window.firebaseUserId = null;
+                window.matchCompass.loadLocalSnapshot();
+                setSaveStatus('Saved to this browser');
+                return;
+            }
+
+            const canMigrateBrowserData = !activeUser && window.matchCompass.hasLocalData();
+            const browserSnapshot = canMigrateBrowserData
+                ? window.matchCompass.getLocalSnapshot()
+                : null;
+            activeUser = user;
+            cloudReady = false;
+            clearTimeout(pendingSaveTimer);
+            window.firebaseUserId = user.uid;
+            const cachedSnapshot = window.matchCompass.getAccountSnapshot(user.uid);
+            window.matchCompass.applySnapshot(cachedSnapshot || window.matchCompass.createDefaultSnapshot());
+            setSaveStatus('Loading your account…');
+
+            try {
+                const userDocument = doc(db, 'users', user.uid);
+                const userSnapshot = await getDoc(userDocument);
+                if (activeUser?.uid !== user.uid) return;
+
+                if (userSnapshot.exists()) {
+                    const accountData = userSnapshot.data();
+                    if (!accountData.state) {
+                        throw new Error('Your saved account data is missing.');
+                    }
+                    window.matchCompass.applySnapshot(accountData.state);
+                    cacheAccountSnapshot(user.uid, accountData.state);
+                } else {
+                    let initialState = cachedSnapshot || window.matchCompass.getSnapshot();
+                    if (!cachedSnapshot && browserSnapshot) {
+                        const importBrowserData = window.confirm(
+                            'No saved list was found for this account. Copy the list saved in this browser to your account?'
+                        );
+                        initialState = importBrowserData
+                            ? browserSnapshot
+                            : window.matchCompass.createDefaultSnapshot();
+                        window.matchCompass.applySnapshot(initialState);
+                    }
+                    await setDoc(userDocument, {
+                        state: initialState,
+                        updatedAt: serverTimestamp()
+                    });
+                    cacheAccountSnapshot(user.uid, initialState);
+                }
+
+                cloudReady = true;
+                setSaveStatus('Saved to your account');
+            } catch (error) {
+                console.error('Could not load MatchCompass account data:', error);
+                setSaveStatus('Cloud sync unavailable');
+                window.notify(`Could not load account data: ${error.message}`);
+            }
+        }
+
+        onAuthStateChanged(auth, user => {
+            signInButton.classList.toggle('hidden', !!user);
+            signOutButton.classList.toggle('hidden', !user);
+            signOutButton.title = user
+                ? `Signed in as ${user.displayName || user.email || 'Google account'}`
+                : 'Sign out of Google';
+            void loadAccount(user);
+        });
+
+        window.queueCloudSave = snapshot => {
+            if (!activeUser || !cloudReady) return;
+            const userId = activeUser.uid;
+            const currentSnapshot = JSON.parse(JSON.stringify(snapshot));
+            clearTimeout(pendingSaveTimer);
+            setSaveStatus('Saving to your account…');
+            pendingSaveTimer = setTimeout(() => {
+                const save = async () => {
+                    if (!cloudReady || activeUser?.uid !== userId) return;
+                    try {
+                        await setDoc(doc(db, 'users', userId), {
+                            state: currentSnapshot,
+                            updatedAt: serverTimestamp()
+                        });
+                        cacheAccountSnapshot(userId, currentSnapshot);
+                        if (activeUser?.uid === userId) setSaveStatus('Saved to your account');
+                    } catch (error) {
+                        console.error('Could not save MatchCompass account data:', error);
+                        if (activeUser?.uid === userId) setSaveStatus('Cloud save failed');
+                        window.notify(`Could not save to your account: ${error.message}`);
+                    }
+                };
+                saveQueue = saveQueue.then(save, save);
+            }, 900);
+        };
+
+        window.handleSignIn = async function () {
+            signInButton.disabled = true;
+            try {
+                const result = await signInWithPopup(auth, provider);
+                window.notify(`Signed in as ${result.user.displayName || result.user.email || 'Google user'}`);
+            } catch (error) {
+                console.error('Google sign-in error:', error);
+                window.notify(`Google sign-in failed: ${error.message}`);
+            } finally {
+                signInButton.disabled = false;
+            }
+        };
+
+        window.handleSignOut = async function () {
+            try {
+                await signOut(auth);
+                window.notify('Signed out');
+            } catch (error) {
+                console.error('Google sign-out error:', error);
+                window.notify(`Google sign-out failed: ${error.message}`);
+            }
+        };
     </script>
 </body>
 </html>
