@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MatchCompass — Residency Match Guide &amp; Rank Order List Builder</title>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS for Real Excel (.xlsx) Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        /* Clean custom range sliders for both light and dark modes */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #e2e8f0;
+        }
+        .dark input[type="range"]::-webkit-slider-runnable-track {
+            background: #334155;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            height: 18px;
+            width: 18px;
+            border-radius: 999px;
+            background: #4f46e5;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+            transition: transform 0.12s ease;
+        }
+        .dark input[type="range"]::-webkit-slider-thumb {
+            background: #6366f1;
+            border-color: #0f172a;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+        .fade-in {
+            animation: fadeIn 0.2s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen flex flex-col transition-colors duration-200">
+
+    <!-- ===================================================================== -->
+    <!-- TOP HEADER & NAVIGATION                                               -->
+    <!-- ===================================================================== -->
+    <header class="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6">
+            <div class="h-16 flex items-center justify-between gap-2">
+                
+                <!-- Logo & Auto-Save Status -->
+                <div class="flex items-center gap-3">
+                    <button onclick="switchPage('guide')" class="flex items-center gap-2.5 text-left group">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs group-hover:bg-indigo-700 transition-colors">
+                            <i data-lucide="compass" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-base tracking-tight block leading-none">MatchCompass</span>
+                            <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Saved to this browser
+                            </span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Desktop 4-Tab Navigation -->
+                <nav aria-label="Main Navigation" class="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                    <button id="tab-guide" onclick="switchPage('guide')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all">
+                        How It Works
+                    </button>
+                    <button id="tab-simulator" onclick="switchPage('simulator')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all">
+                        Try the Simulator
+                    </button>
+                    <button id="tab-impressions" onclick="switchPage('impressions')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5">
+                        <i data-lucide="notebook-pen" class="w-4 h-4"></i>
+                        <span>Interview Impressions</span>
+                    </button>
+                    <button id="tab-ranklist" onclick="switchPage('ranklist')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5">
+                        <span>My Rank List</span>
+                        <span id="nav-count-badge" class="px-1.5 py-0.2 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">3</span>
+                    </button>
+                </nav>
+
+                <!-- Right Header Controls: Excel Export + Settings + Light/Dark Toggle -->
+                <div class="flex items-center gap-2">
+                    <button onclick="exportToExcel()" title="Export to Excel (.xlsx)" class="hidden sm:flex px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold transition-colors items-center gap-1.5">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span class="hidden lg:inline">Export Excel</span>
+                    </button>
+
+                    <button onclick="openSettings()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                        <i data-lucide="settings" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                        <span>Settings</span>
+                    </button>
+
+                    <button onclick="toggleDarkMode()" aria-label="Toggle Light or Dark Mode" title="Toggle Light / Dark Mode" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
+                        <i id="theme-icon-moon" data-lucide="moon" class="w-4 h-4"></i>
+                        <i id="theme-icon-sun" data-lucide="sun" class="w-4 h-4 hidden text-amber-400"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile 4-Tab Navigation -->
+            <nav aria-label="Mobile Navigation" class="grid grid-cols-4 md:hidden gap-1 pb-2.5">
+                <button id="mtab-guide" onclick="switchPage('guide')" class="py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate transition-all">
+                    1. Guide
+                </button>
+                <button id="mtab-simulator" onclick="switchPage('simulator')" class="py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate transition-all">
+                    2. Simulator
+                </button>
+                <button id="mtab-impressions" onclick="switchPage('impressions')" class="py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate transition-all">
+                    3. Notes
+                </button>
+                <button id="mtab-ranklist" onclick="switchPage('ranklist')" class="py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate transition-all">
+                    4. Rank (<span id="mnav-count-badge">3</span>)
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Non-Blocking Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 text-xs sm:text-sm font-medium flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+        <span id="toast-text">Saved!</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- PAGE 1: HOW IT WORKS                                                  -->
+    <!-- ===================================================================== -->
+    <main id="page-guide" class="fade-in flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-12">
+        
+        <!-- Hero Banner -->
+        <section class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 sm:p-12 text-center shadow-2xs">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider mb-5">
+                NRMP Match Explained Simply
+            </span>
+            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight max-w-3xl mx-auto mb-5">
+                Rank Programs in Your <span class="text-indigo-600 dark:text-indigo-400">True Order of Preference</span>
+            </h1>
+            <p class="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8">
+                Developed by economists Alvin Roth and Elliott Peranson and used by the NRMP since 1998, the Match algorithm is <strong>applicant-proposing</strong>—meaning it starts with your #1 dream choice and never penalizes you for ranking reach programs first.
+            </p>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button onclick="switchPage('simulator')" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm sm:text-base transition-colors flex items-center justify-center gap-2 shadow-xs">
+                    <i data-lucide="play" class="w-4 h-4"></i>
+                    <span>Try the Simulator</span>
+                </button>
+                <button onclick="switchPage('impressions')" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-semibold text-sm sm:text-base transition-colors flex items-center justify-center gap-2">
+                    <i data-lucide="notebook-pen" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                    <span>Log Interview Notes</span>
+                </button>
+                <button onclick="switchPage('ranklist')" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-semibold text-sm sm:text-base transition-colors flex items-center justify-center gap-2">
+                    <i data-lucide="list-ordered" class="w-4 h-4"></i>
+                    <span>Build My Rank List</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- The 3 Golden Rules -->
+        <section>
+            <h2 class="text-xl sm:text-2xl font-bold mb-5">The 3 Golden Rules of Ranking</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 font-extrabold flex items-center justify-center mb-4">1</div>
+                    <h3 class="font-bold text-lg mb-2">Put your dream program #1</h3>
+                    <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        There is <strong>zero penalty</strong> for ranking a competitive "reach" program #1. If it fills up, the algorithm simply moves to your #2 choice with your full priority intact.
+                    </p>
+                </div>
+
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400 font-extrabold flex items-center justify-center mb-4">2</div>
+                    <h3 class="font-bold text-lg mb-2">Never rank a safety #1</h3>
+                    <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        Never put a safety program #1 just because they told you they "ranked you to match." Doing so locks you into your safety and stops the algorithm from ever checking your #1 dream choice.
+                    </p>
+                </div>
+
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-extrabold flex items-center justify-center mb-4">3</div>
+                    <h3 class="font-bold text-lg mb-2">Only rank places you'd train</h3>
+                    <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        Every match is a binding contract. Rank every acceptable program to maximize your chance of matching, and leave off any program where you would rather go unmatched.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Simple 4-Step Visual Flow -->
+        <section class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-2xs">
+            <h2 class="text-xl sm:text-2xl font-bold mb-6">How the Process Works in 4 Steps</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+                    <span class="text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400">Step 1</span>
+                    <h3 class="font-bold text-base mt-1 mb-1.5">Interview</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">You interview at programs and take notes on culture, training, and location.</p>
+                </div>
+                <div class="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+                    <span class="text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400">Step 2</span>
+                    <h3 class="font-bold text-base mt-1 mb-1.5">Submit True List</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Both you and the programs submit secret Rank Order Lists. Neither side sees the other's list.</p>
+                </div>
+                <div class="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+                    <span class="text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400">Step 3</span>
+                    <h3 class="font-bold text-base mt-1 mb-1.5">Algorithm Places You</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Starting at your #1 choice, the computer matches you to the highest program on your list with an open spot for you.</p>
+                </div>
+                <div class="p-5 rounded-2xl bg-indigo-600 text-white">
+                    <span class="text-xs font-bold uppercase text-indigo-200">Step 4</span>
+                    <h3 class="font-bold text-base mt-1 mb-1.5">Match Day</h3>
+                    <p class="text-xs text-indigo-100 leading-relaxed">Results are released nationwide at the same time, revealing where you will train.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- PAGE 2: TRY THE SIMULATOR                                             -->
+    <!-- ===================================================================== -->
+    <main id="page-simulator" class="hidden fade-in flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
+        
+        <div>
+            <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight">Try the Match Simulator</h1>
+            <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-1.5 max-w-2xl">
+                Compare two strategies for <strong>Applicant Alex</strong> (you). There are 3 programs with <strong>1 spot each</strong>. Pick a scenario below and click <strong>Run Match</strong>.
+            </p>
+        </div>
+
+        <!-- Two Big Preset Scenario Pills -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="preset-smart" onclick="selectSimPreset('smart')" class="p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3">
+                <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <i data-lucide="check" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="font-bold text-sm sm:text-base">Scenario A: Smart Strategy (Dream #1)</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Alex ranks Reach #1, Target #2, Safety #3 (True Order).</div>
+                </div>
+            </button>
+
+            <button id="preset-mistake" onclick="selectSimPreset('mistake')" class="p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3">
+                <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="font-bold text-sm sm:text-base">Scenario B: Common Mistake (Safety #1)</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Alex puts Safety #1 to "play it safe," pushing Reach &amp; Target down.</div>
+                </div>
+            </button>
+        </div>
+
+        <!-- Simulator Workspace -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left: Alex's List + Secret Program Rankings -->
+            <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 shadow-2xs">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="font-bold text-base">Alex's Rank List (Editable)</h2>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">Use arrows to reorder</span>
+                    </div>
+                    <div id="sim-alex-choices" class="space-y-2.5">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 text-xs">
+                    <div class="font-bold uppercase tracking-wider text-slate-400">How Competitors &amp; Programs Ranked</div>
+                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 space-y-1 text-slate-600 dark:text-slate-300">
+                        <div><strong>Other Applicants:</strong> Taylor wants Metro #1; Jordan wants Mercy #1.</div>
+                        <div><strong>Metro General (Reach):</strong> Ranks 1. Taylor, <strong>2. Alex</strong>, 3. Jordan</div>
+                        <div><strong>Mercy Medical (Target):</strong> Ranks <strong>1. Alex</strong>, 2. Jordan, 3. Taylor</div>
+                        <div><strong>Valley Clinic (Safety):</strong> Ranks 1. Jordan, 2. Taylor, <strong>3. Alex</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Simulation Execution & Plain-English Outcome -->
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 shadow-2xs">
+                
+                <!-- Action Buttons -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div class="flex items-center gap-2">
+                        <button onclick="runSimInstant()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors flex items-center gap-2 shadow-xs">
+                            <i data-lucide="play" class="w-4 h-4"></i>
+                            <span>Run Match</span>
+                        </button>
+                        <button id="sim-step-btn" onclick="stepSimForward()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm font-semibold transition-colors">
+                            Step-by-Step
+                        </button>
+                        <button onclick="resetSim()" class="px-3.5 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white text-sm font-semibold">
+                            Reset
+                        </button>
+                    </div>
+                    <span id="sim-step-label" class="text-xs font-semibold text-slate-500 dark:text-slate-400">Ready</span>
+                </div>
+
+                <!-- 3 Program Slot Cards -->
+                <div id="sim-slots" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <!-- Rendered by JS -->
+                </div>
+
+                <!-- Plain English Step Log -->
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
+                    <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">What Happens</div>
+                    <p id="sim-step-text" class="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                        Click <strong>Run Match</strong> to see the final result immediately, or click <strong>Step-by-Step</strong> to watch each proposal.
+                    </p>
+                </div>
+
+                <!-- Plain-English Final Verdict Banner -->
+                <div id="sim-result-banner" class="hidden p-5 rounded-2xl border text-sm leading-relaxed">
+                    <!-- Rendered at end of simulation -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- PAGE 3: INTERVIEW IMPRESSIONS (PER-PROGRAM NOTES & OBSERVATION TIPS)  -->
+    <!-- ===================================================================== -->
+    <main id="page-impressions" class="hidden fade-in flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-6">
+        
+        <!-- Header Row -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight">Interview Impressions</h1>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                    Capture fresh impressions right after each interview day. Every note syncs automatically with your Rank List.
+                </p>
+            </div>
+            <button onclick="exportToExcel()" class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 shadow-xs">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span>Export Excel (.xlsx)</span>
+            </button>
+        </div>
+
+        <!-- Collapsible High-Yield Tip Box: What to Look & Take Notes On -->
+        <section class="bg-indigo-50/80 dark:bg-indigo-950/40 rounded-2xl border border-indigo-200 dark:border-indigo-900/80 overflow-hidden">
+            <button onclick="toggleTipsBox()" class="w-full px-5 py-4 flex items-center justify-between gap-3 text-left">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                        <i data-lucide="lightbulb" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-sm sm:text-base text-indigo-950 dark:text-indigo-200">Tip: What to Observe &amp; Take Notes On During Interview Day</h2>
+                        <p class="text-xs text-indigo-700 dark:text-indigo-300/80">5 high-yield areas to jot down before memories blur together in February</p>
+                    </div>
+                </div>
+                <span id="tips-toggle-label" class="text-xs font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 shrink-0">
+                    <span>Hide Tips</span>
+                    <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                </span>
+            </button>
+
+            <div id="tips-box-body" class="px-5 pb-5 pt-1 border-t border-indigo-200/70 dark:border-indigo-900/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800">
+                    <div class="font-bold text-xs text-indigo-600 dark:text-indigo-400 uppercase mb-1">1. Resident Vibe</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Do residents genuinely enjoy hanging out together? Did they seem energized or burned out?</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800">
+                    <div class="font-bold text-xs text-indigo-600 dark:text-indigo-400 uppercase mb-1">2. PD &amp; Leadership</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Is the Program Director warm, transparent, and receptive when residents ask for changes?</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800">
+                    <div class="font-bold text-xs text-indigo-600 dark:text-indigo-400 uppercase mb-1">3. Schedule &amp; Call</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">How heavy are ICU/night float blocks? Do interns leave on time after sign-out?</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800">
+                    <div class="font-bold text-xs text-indigo-600 dark:text-indigo-400 uppercase mb-1">4. Teaching &amp; Support</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Are noon conferences protected from pages? How strong is fellowship or job placement?</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800">
+                    <div class="font-bold text-xs text-indigo-600 dark:text-indigo-400 uppercase mb-1">5. Gut Check &amp; Flags</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Could you happily work 60+ hrs/week with these people? Any subtle red flags or standout perks?</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Per-Program Workspace Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left Sidebar: Program Selector & Quick Add -->
+            <aside class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-2xs">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400">Your Programs</h2>
+                    <span id="imp-prog-count" class="text-xs font-bold text-indigo-600 dark:text-indigo-400">3 total</span>
+                </div>
+
+                <!-- Program Selector List -->
+                <div id="imp-program-selector" class="space-y-2">
+                    <!-- Rendered by JS -->
+                </div>
+
+                <!-- Quick Add Program Form right inside Impressions tab -->
+                <form onsubmit="addProgramFromImpressions(event)" class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                    <div class="text-xs font-bold text-slate-700 dark:text-slate-300">+ Add Another Program</div>
+                    <input id="imp-new-name" type="text" required placeholder="Program name..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm focus:outline-hidden focus:border-indigo-600">
+                    <div class="flex gap-2">
+                        <input id="imp-new-city" type="text" placeholder="City, State" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm focus:outline-hidden focus:border-indigo-600">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors shrink-0">
+                            Add
+                        </button>
+                    </div>
+                </form>
+            </aside>
+
+            <!-- Right Workspace: Active Program Structured Notes -->
+            <div class="lg:col-span-8">
+                <div id="imp-empty-workspace" class="hidden bg-white dark:bg-slate-900 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 p-10 text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="notebook-pen" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="font-bold text-lg mb-1">Select or Add a Program</h3>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                        Add a residency program on the left to record your interview impressions, gut check, and pros/cons.
+                    </p>
+                </div>
+
+                <div id="imp-editor-card" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-7 space-y-6 shadow-2xs">
+                    <!-- Rendered dynamically for selected program -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- PAGE 4: MY RANK LIST                                                  -->
+    <!-- ===================================================================== -->
+    <main id="page-ranklist" class="hidden fade-in flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-6">
+        
+        <!-- Top Title & Primary Actions -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight">My Rank Order List</h1>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                    Rate each program on what matters to you. Scores calculate automatically and save in your browser.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="sortByScore()" class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                    <i data-lucide="arrow-up-down" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                    <span>Sort by Score</span>
+                </button>
+                <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 shadow-xs">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel (.xlsx)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Quick Add Program Bar -->
+        <form onsubmit="addProgram(event)" class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-6">
+                <label for="input-prog-name" class="sr-only">Program Name</label>
+                <input id="input-prog-name" type="text" required placeholder="Program name (e.g., Mayo Clinic Internal Medicine)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">
+            </div>
+            <div class="sm:col-span-4">
+                <label for="input-prog-city" class="sr-only">City, State</label>
+                <input id="input-prog-city" type="text" placeholder="City, State (e.g., Rochester, MN)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">
+            </div>
+            <div class="sm:col-span-2">
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Add Program</span>
+                </button>
+            </div>
+        </form>
+
+        <!-- Compact Category Weight Strip -->
+        <div class="bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div id="weight-pill-strip" class="flex flex-wrap items-center gap-2">
+                <!-- Weight pills rendered by JS -->
+            </div>
+            <button onclick="openSettings('weights')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span>Edit Weights</span>
+            </button>
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-list-state" class="hidden bg-white dark:bg-slate-900 rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 p-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+            </div>
+            <h2 class="font-bold text-lg mb-1">No Programs on Your List Yet</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mb-5">
+                Type a residency program name above to start ranking, or load 3 sample programs to see how scoring works.
+            </p>
+            <button onclick="loadSamplePrograms()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
+                Load Sample Programs
+            </button>
+        </div>
+
+        <!-- Program Cards List -->
+        <div id="program-cards-container" class="space-y-4">
+            <!-- Rendered by JS -->
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- SETTINGS MODAL (WEIGHTS, SCALE & BACKUPS)                             -->
+    <!-- ===================================================================== -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            
+            <!-- Modal Top Bar -->
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h2 class="font-bold text-lg">Settings &amp; Preferences</h2>
+                <button onclick="closeSettings()" aria-label="Close Settings" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Sub-Tabs -->
+            <div class="px-6 pt-2 border-b border-slate-200 dark:border-slate-800 flex gap-4 text-sm font-semibold">
+                <button id="stab-weights" onclick="switchSettingsTab('weights')" class="py-2.5 border-b-2 transition-colors">
+                    Categories &amp; Weights
+                </button>
+                <button id="stab-scale" onclick="switchSettingsTab('scale')" class="py-2.5 border-b-2 transition-colors">
+                    Scoring Scale
+                </button>
+                <button id="stab-backup" onclick="switchSettingsTab('backup')" class="py-2.5 border-b-2 transition-colors">
+                    Data &amp; Backups
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 overflow-y-auto flex-1 space-y-6">
+                
+                <!-- SECTION 1: CATEGORIES & WEIGHTS -->
+                <div id="sec-weights" class="space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                        <span id="weight-total-label" class="text-sm font-bold text-emerald-600 dark:text-emerald-400">Total Weight: 100%</span>
+                        <button onclick="autoBalanceWeights()" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors">
+                            Auto-Balance to 100%
+                        </button>
+                    </div>
+
+                    <div id="settings-cat-list" class="space-y-3">
+                        <!-- Rendered by JS -->
+                    </div>
+
+                    <!-- Add Custom Category -->
+                    <form onsubmit="addCustomCategory(event)" class="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-2.5">
+                        <input id="new-cat-name" type="text" required placeholder="New category (e.g., Proximity to Family)" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                        <div class="flex gap-2">
+                            <input id="new-cat-weight" type="number" min="1" max="100" value="15" required class="w-20 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-center font-bold">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:opacity-90 text-white text-sm font-semibold whitespace-nowrap">
+                                + Add Category
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- SECTION 2: SCORING SCALE -->
+                <div id="sec-scale" class="hidden space-y-4">
+                    <p class="text-sm text-slate-600 dark:text-slate-300">
+                        Choose how you want to rate each category. Existing scores convert automatically when you switch.
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button id="btn-scale-10" onclick="changeScale(10)" class="p-4 rounded-2xl border-2 text-left transition-all">
+                            <div class="font-bold text-base">1 to 10 Scale</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">More detailed ratings (e.g., 8/10 vs 9/10).</div>
+                        </button>
+                        <button id="btn-scale-5" onclick="changeScale(5)" class="p-4 rounded-2xl border-2 text-left transition-all">
+                            <div class="font-bold text-base">1 to 5 Scale</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">Quick &amp; simple star-style rating (1 to 5).</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SECTION 3: DATA & BACKUPS -->
+                <div id="sec-backup" class="hidden space-y-5">
+                    <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                        <strong>How Saving Works:</strong> Your list saves automatically in this browser—no account needed. To move your list to another computer or keep a permanent copy, export an <strong>Excel (.xlsx)</strong> spreadsheet or download a <strong>Backup (.json)</strong> file.
+                    </div>
+
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-2">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                            <span>Export Excel (.xlsx)</span>
+                        </button>
+                        <button onclick="downloadBackup()" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:opacity-90 text-white text-xs sm:text-sm font-semibold flex items-center gap-2">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>Download Backup (.json)</span>
+                        </button>
+                        <label class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer">
+                            <i data-lucide="upload" class="w-4 h-4"></i>
+                            <span>Restore Backup (.json)</span>
+                            <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden">
+                        </label>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <div class="font-bold text-sm text-rose-600 dark:text-rose-400">Clear Sample Data / Start Blank</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">Removes all programs so you can enter your own from scratch.</div>
+                        </div>
+                        <button onclick="clearAllPrograms()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+                            Clear All Programs
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+                <button onclick="closeSettings()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- CLEAN, MODULAR JAVASCRIPT                                             -->
+    <!-- ===================================================================== -->
+    <script>
+        const STORAGE_KEY = 'matchcompass_v1';
+
+        const PRESET_CATEGORIES = [
+            { id: 'c_loc', name: 'Location & Lifestyle', weight: 25 },
+            { id: 'c_train', name: 'Training & Fellowship', weight: 25 },
+            { id: 'c_cult', name: 'People & Culture', weight: 25 },
+            { id: 'c_sched', name: 'Schedule & Wellness', weight: 15 },
+            { id: 'c_pay', name: 'Pay & Benefits', weight: 10 }
+        ];
+
+        const SAMPLE_PROGRAMS = [
+            {
+                id: 'p_1',
+                name: 'Massachusetts General Hospital',
+                city: 'Boston, MA',
+                notes: 'Top fellowship match and world-class mentorship. Busy inpatient months; residents were very welcoming.',
+                impressions: {
+                    date: '',
+                    format: 'In-Person',
+                    gutCheck: 'Loved It',
+                    vibe: 'Residents were surprisingly down-to-earth and supportive of each other at the pre-interview dinner.',
+                    leadership: 'PD knew every resident by name and gave clear, honest answers about schedule changes.',
+                    schedule: 'High inpatient acuity and busy ICU months, but strict adherence to duty hours.',
+                    flags: 'Green flag: unmatched cardiology/oncology fellowship placement. Red flag: Boston cost of living.'
+                },
+                scores: { c_loc: 9, c_train: 10, c_cult: 9, c_sched: 7, c_pay: 7 }
+            },
+            {
+                id: 'p_2',
+                name: 'University of Michigan Health',
+                city: 'Ann Arbor, MI',
+                notes: 'Incredible camaraderie, supportive leadership, great resident union benefits, and very livable city.',
+                impressions: {
+                    date: '',
+                    format: 'In-Person',
+                    gutCheck: 'Loved It',
+                    vibe: 'Best resident camaraderie on the trail so far—felt like a tight-knit family.',
+                    leadership: 'Approachable faculty who actively protect noon conference teaching time.',
+                    schedule: 'Reasonable call schedule plus strong resident union pay and housing stipend.',
+                    flags: 'Green flag: strong union benefits & supportive culture. Red flag: cold Michigan winters.'
+                },
+                scores: { c_loc: 8, c_train: 9, c_cult: 10, c_sched: 9, c_pay: 9 }
+            },
+            {
+                id: 'p_3',
+                name: 'University of Washington',
+                city: 'Seattle, WA',
+                notes: 'Closest to family and outdoor lifestyle. Strong training across university, county, and VA hospitals.',
+                impressions: {
+                    date: '',
+                    format: 'Virtual',
+                    gutCheck: 'Solid Contender',
+                    vibe: 'Outdoorsy, laid-back group with strong advocacy for underserved patients.',
+                    leadership: 'Clear vision for primary care and subspecialty tracks across UWMC, Harborview, and VA.',
+                    schedule: 'Commuting between 3 hospital sites across Seattle adds transit time.',
+                    flags: 'Green flag: close to family & Harborview trauma/safety-net training.'
+                },
+                scores: { c_loc: 10, c_train: 9, c_cult: 8, c_sched: 8, c_pay: 8 }
+            }
+        ];
+
+        let state = {
+            page: 'guide',
+            darkMode: false,
+            scaleMax: 10,
+            categories: [],
+            programs: [],
+            expandedIds: {},
+            selectedImpressionId: 'p_1',
+            tipsExpanded: true
+        };
+
+        // -----------------------------------------------------------------
+        // 1. STORAGE & THEME
+        // -----------------------------------------------------------------
+        function initApp() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                if (saved) {
+                    state.darkMode = !!saved.darkMode;
+                    state.scaleMax = saved.scaleMax === 5 ? 5 : 10;
+                    state.categories = Array.isArray(saved.categories) && saved.categories.length
+                        ? saved.categories
+                        : structuredClone(PRESET_CATEGORIES);
+                    state.programs = Array.isArray(saved.programs)
+                        ? saved.programs
+                        : structuredClone(SAMPLE_PROGRAMS);
+                    if (saved.selectedImpressionId) {
+                        state.selectedImpressionId = saved.selectedImpressionId;
+                    }
+                } else {
+                    state.categories = structuredClone(PRESET_CATEGORIES);
+                    state.programs = structuredClone(SAMPLE_PROGRAMS);
+                }
+            } catch (e) {
+                state.categories = structuredClone(PRESET_CATEGORIES);
+                state.programs = structuredClone(SAMPLE_PROGRAMS);
+            }
+
+            // Ensure every program has an impressions object initialized
+            state.programs.forEach(ensureProgramImpressions);
+            if (!state.programs.some(p => p.id === state.selectedImpressionId) && state.programs.length > 0) {
+                state.selectedImpressionId = state.programs[0].id;
+            }
+
+            applyTheme();
+            initSimulator();
+            renderImpressionsPage();
+            renderRankList();
+            switchPage('guide');
+            lucide.createIcons();
+        }
+
+        function ensureProgramImpressions(prog) {
+            if (!prog.impressions || typeof prog.impressions !== 'object') {
+                prog.impressions = {
+                    date: '',
+                    format: 'In-Person',
+                    gutCheck: 'Solid Contender',
+                    vibe: '',
+                    leadership: '',
+                    schedule: '',
+                    flags: ''
+                };
+            }
+        }
+
+        function persist() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    darkMode: state.darkMode,
+                    scaleMax: state.scaleMax,
+                    categories: state.categories,
+                    programs: state.programs,
+                    selectedImpressionId: state.selectedImpressionId
+                }));
+            } catch (e) {}
+        }
+
+        function toggleDarkMode() {
+            state.darkMode = !state.darkMode;
+            applyTheme();
+            persist();
+        }
+
+        function applyTheme() {
+            const html = document.documentElement;
+            const moon = document.getElementById('theme-icon-moon');
+            const sun = document.getElementById('theme-icon-sun');
+            if (state.darkMode) {
+                html.classList.add('dark');
+                moon.classList.add('hidden');
+                sun.classList.remove('hidden');
+            } else {
+                html.classList.remove('dark');
+                moon.classList.remove('hidden');
+                sun.classList.add('hidden');
+            }
+        }
+
+        let toastTimer = null;
+        function notify(msg) {
+            const el = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+        }
+
+        // -----------------------------------------------------------------
+        // 2. MULTI-PAGE NAVIGATION
+        // -----------------------------------------------------------------
+        function switchPage(pageName) {
+            state.page = pageName;
+            ['guide', 'simulator', 'impressions', 'ranklist'].forEach(p => {
+                const section = document.getElementById(`page-${p}`);
+                const dTab = document.getElementById(`tab-${p}`);
+                const mTab = document.getElementById(`mtab-${p}`);
+                const active = p === pageName;
+
+                section.classList.toggle('hidden', !active);
+                if (dTab) {
+                    dTab.className = active
+                        ? 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs flex items-center gap-1.5'
+                        : 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5';
+                }
+                if (mTab) {
+                    mTab.className = active
+                        ? 'py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate bg-indigo-600 text-white'
+                        : 'py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                }
+            });
+            if (pageName === 'impressions') renderImpressionsPage();
+            if (pageName === 'ranklist') renderRankList();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // -----------------------------------------------------------------
+        // 3. SIMULATOR LOGIC
+        // -----------------------------------------------------------------
+        const SIM_META = {
+            Metro: { name: 'Metro General', tag: 'Reach' },
+            Mercy: { name: 'Mercy Medical', tag: 'Target' },
+            Valley: { name: 'Valley Clinic', tag: 'Safety' }
+        };
+        const PROG_PREFS = {
+            Metro: ['Taylor', 'Alex', 'Jordan'],
+            Mercy: ['Alex', 'Jordan', 'Taylor'],
+            Valley: ['Jordan', 'Taylor', 'Alex']
+        };
+
+        let simPreset = 'smart';
+        let alexChoices = ['Metro', 'Mercy', 'Valley'];
+        let simSteps = [];
+        let simCursor = 0;
+
+        function initSimulator() {
+            buildSimSteps();
+            renderSimulator();
+        }
+
+        function selectSimPreset(type) {
+            simPreset = type;
+            alexChoices = type === 'smart'
+                ? ['Metro', 'Mercy', 'Valley']
+                : ['Valley', 'Metro', 'Mercy'];
+            buildSimSteps();
+            renderSimulator();
+        }
+
+        function moveSimChoice(idx, dir) {
+            const target = idx + dir;
+            if (target < 0 || target > 2) return;
+            [alexChoices[idx], alexChoices[target]] = [alexChoices[target], alexChoices[idx]];
+            simPreset = 'custom';
+            buildSimSteps();
+            renderSimulator();
+        }
+
+        function buildSimSteps() {
+            const apps = {
+                Alex: { list: [...alexChoices], next: 0, held: null },
+                Taylor: { list: ['Metro', 'Mercy', 'Valley'], next: 0, held: null },
+                Jordan: { list: ['Mercy', 'Metro', 'Valley'], next: 0, held: null }
+            };
+            const slots = { Metro: null, Mercy: null, Valley: null };
+            const steps = [{
+                slots: { ...slots },
+                text: 'Click "Run Match" to see the final outcome, or "Step-by-Step" to watch each proposal.'
+            }];
+
+            const names = ['Alex', 'Taylor', 'Jordan'];
+            for (let guard = 0; guard < 20; guard++) {
+                const who = names.find(n => apps[n].held === null && apps[n].next < 3);
+                if (!who) break;
+                const a = apps[who];
+                const prog = a.list[a.next++];
+                const pName = SIM_META[prog].name;
+                const current = slots[prog];
+
+                if (!current) {
+                    slots[prog] = who;
+                    a.held = prog;
+                    steps.push({
+                        slots: { ...slots },
+                        text: `${who} tries choice #${a.next} (${pName}). Spot is open — ${pName} holds ${who}.`
+                    });
+                } else if (PROG_PREFS[prog].indexOf(who) < PROG_PREFS[prog].indexOf(current)) {
+                    apps[current].held = null;
+                    slots[prog] = who;
+                    a.held = prog;
+                    steps.push({
+                        slots: { ...slots },
+                        text: `${who} tries ${pName}. ${pName} prefers ${who} over ${current} — ${who} takes the spot and ${current} is bumped!`
+                    });
+                } else {
+                    steps.push({
+                        slots: { ...slots },
+                        text: `${who} tries ${pName}, but ${pName} prefers ${current} and declines.`
+                    });
+                }
+            }
+            simSteps = steps;
+            simCursor = 0;
+        }
+
+        function runSimInstant() {
+            simCursor = simSteps.length - 1;
+            renderSimulator();
+        }
+
+        function stepSimForward() {
+            if (simCursor < simSteps.length - 1) {
+                simCursor++;
+                renderSimulator();
+            }
+        }
+
+        function resetSim() {
+            simCursor = 0;
+            renderSimulator();
+        }
+
+        function renderSimulator() {
+            const cur = simSteps[simCursor];
+            const isDone = simCursor === simSteps.length - 1;
+
+            // Preset highlight
+            const smartBtn = document.getElementById('preset-smart');
+            const mistakeBtn = document.getElementById('preset-mistake');
+            smartBtn.className = simPreset === 'smart'
+                ? 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 text-left transition-all flex items-start gap-3'
+                : 'p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left transition-all flex items-start gap-3';
+            mistakeBtn.className = simPreset === 'mistake'
+                ? 'p-4 rounded-2xl border-2 border-amber-500 bg-amber-50/50 dark:bg-amber-950/30 text-left transition-all flex items-start gap-3'
+                : 'p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left transition-all flex items-start gap-3';
+
+            // Alex's choices list
+            document.getElementById('sim-alex-choices').innerHTML = alexChoices.map((key, i) => `
+                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">#${i + 1}</span>
+                        <span class="font-semibold text-sm">${SIM_META[key].name}</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium">${SIM_META[key].tag}</span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="moveSimChoice(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-30">
+                            <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="moveSimChoice(${i}, 1)" ${i === 2 ? 'disabled' : ''} class="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-30">
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            // Program Slots
+            document.getElementById('sim-slots').innerHTML = ['Metro', 'Mercy', 'Valley'].map(key => {
+                const holder = cur.slots[key];
+                const isAlex = holder === 'Alex';
+                return `
+                    <div class="p-4 rounded-xl border ${isAlex ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50'}">
+                        <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">${SIM_META[key].name}</div>
+                        <div class="font-bold text-base mt-1 ${isAlex ? 'text-indigo-600 dark:text-indigo-400' : ''}">
+                            ${holder ? (isAlex ? '★ Alex (You)' : holder) : 'Open Spot'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('sim-step-label').textContent = `Step ${simCursor} of ${simSteps.length - 1}`;
+            document.getElementById('sim-step-text').innerHTML = cur.text;
+
+            const banner = document.getElementById('sim-result-banner');
+            if (isDone) {
+                banner.classList.remove('hidden');
+                const matched = Object.keys(cur.slots).find(k => cur.slots[k] === 'Alex');
+                if (matched === 'Mercy') {
+                    banner.className = 'p-5 rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 text-sm leading-relaxed';
+                    banner.innerHTML = `<strong>Result: Alex Matched at Mercy Medical (#2 Target)!</strong> Because the algorithm tried your #1 choice (Metro) first and simply moved to #2 when Metro filled, ranking your reach #1 had <strong>zero downside</strong>.`;
+                } else if (matched === 'Valley' && alexChoices[0] === 'Valley') {
+                    banner.className = 'p-5 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-sm leading-relaxed';
+                    banner.innerHTML = `<strong>Result: Alex Matched at Valley Clinic (Safety).</strong> Because you put Valley #1, the algorithm stopped right away and never checked Mercy Medical—even though Mercy ranked Alex #1!`;
+                } else {
+                    banner.className = 'p-5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm leading-relaxed';
+                    banner.innerHTML = `<strong>Result: Alex Matched at ${SIM_META[matched].name}.</strong> Switch between Scenario A and Scenario B above to compare outcomes.`;
+                }
+            } else {
+                banner.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        // -----------------------------------------------------------------
+        // 3B. INTERVIEW IMPRESSIONS PAGE LOGIC
+        // -----------------------------------------------------------------
+        const GUT_CHECK_STYLES = {
+            'Loved It': 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+            'Solid Contender': 'bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800',
+            'Mixed Feelings': 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+            'Red Flags': 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
+        };
+
+        function toggleTipsBox() {
+            state.tipsExpanded = !state.tipsExpanded;
+            const body = document.getElementById('tips-box-body');
+            const label = document.getElementById('tips-toggle-label');
+            body.classList.toggle('hidden', !state.tipsExpanded);
+            label.innerHTML = state.tipsExpanded
+                ? '<span>Hide Tips</span><i data-lucide="chevron-up" class="w-4 h-4"></i>'
+                : '<span>Show Tips</span><i data-lucide="chevron-down" class="w-4 h-4"></i>';
+            lucide.createIcons();
+        }
+
+        function selectImpressionProgram(id) {
+            state.selectedImpressionId = id;
+            persist();
+            renderImpressionsPage();
+        }
+
+        function addProgramFromImpressions(e) {
+            e.preventDefault();
+            const nameEl = document.getElementById('imp-new-name');
+            const cityEl = document.getElementById('imp-new-city');
+            const name = nameEl.value.trim();
+            if (!name) return;
+
+            const defVal = Math.max(1, Math.round(state.scaleMax * 0.7));
+            const scores = {};
+            state.categories.forEach(c => { scores[c.id] = defVal; });
+
+            const id = 'p_' + Date.now();
+            const newProg = {
+                id,
+                name,
+                city: cityEl.value.trim(),
+                notes: '',
+                scores
+            };
+            ensureProgramImpressions(newProg);
+            state.programs.push(newProg);
+            state.selectedImpressionId = id;
+
+            nameEl.value = '';
+            cityEl.value = '';
+            persist();
+            renderRankList();
+            renderImpressionsPage();
+            notify(`Added "${name}"`);
+        }
+
+        function updateImpressionField(progId, field, value) {
+            const prog = state.programs.find(p => p.id === progId);
+            if (!prog) return;
+            ensureProgramImpressions(prog);
+            prog.impressions[field] = value;
+            persist();
+            if (field === 'gutCheck' || field === 'format') {
+                renderImpressionsPage();
+            }
+        }
+
+        function jumpToProgramRank(progId) {
+            state.expandedIds[progId] = true;
+            switchPage('ranklist');
+        }
+
+        function renderImpressionsPage() {
+            const count = state.programs.length;
+            document.getElementById('imp-prog-count').textContent = `${count} total`;
+
+            if (count > 0 && !state.programs.some(p => p.id === state.selectedImpressionId)) {
+                state.selectedImpressionId = state.programs[0].id;
+            }
+
+            // Render left sidebar selector
+            const selectorEl = document.getElementById('imp-program-selector');
+            selectorEl.innerHTML = state.programs.map((prog, idx) => {
+                ensureProgramImpressions(prog);
+                const selected = prog.id === state.selectedImpressionId;
+                const gut = prog.impressions.gutCheck || 'Solid Contender';
+                const badgeClass = GUT_CHECK_STYLES[gut] || GUT_CHECK_STYLES['Solid Contender'];
+                const hasNotes = !!(prog.notes || prog.impressions.vibe || prog.impressions.leadership || prog.impressions.schedule || prog.impressions.flags);
+
+                return `
+                    <button onclick="selectImpressionProgram('${prog.id}')" class="w-full p-3 rounded-xl border text-left transition-all ${
+                        selected
+                            ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 shadow-2xs'
+                            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                    }">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="font-bold text-sm leading-snug ${selected ? 'text-indigo-700 dark:text-indigo-300' : ''}">
+                                <span class="text-xs font-extrabold text-slate-400 mr-1">#${idx + 1}</span>${prog.name}
+                            </div>
+                            ${hasNotes ? '<span title="Has saved notes" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5"></span>' : ''}
+                        </div>
+                        <div class="flex items-center justify-between gap-2 mt-2">
+                            <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${prog.city || 'No city listed'}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badgeClass}">${gut}</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            const emptyEl = document.getElementById('imp-empty-workspace');
+            const editorEl = document.getElementById('imp-editor-card');
+
+            if (count === 0) {
+                emptyEl.classList.remove('hidden');
+                editorEl.classList.add('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            editorEl.classList.remove('hidden');
+
+            const activeProg = state.programs.find(p => p.id === state.selectedImpressionId) || state.programs[0];
+            ensureProgramImpressions(activeProg);
+            const imp = activeProg.impressions;
+            const rankNum = state.programs.findIndex(p => p.id === activeProg.id) + 1;
+            const gutOptions = ['Loved It', 'Solid Contender', 'Mixed Feelings', 'Red Flags'];
+
+            editorEl.innerHTML = `
+                <!-- Top Program Header & Jump to Rank Button -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">Rank #${rankNum}</span>
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${activeProg.city || ''}</span>
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold mt-1">${activeProg.name}</h2>
+                    </div>
+
+                    <button onclick="jumpToProgramRank('${activeProg.id}')" class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 shrink-0">
+                        <span>Rate &amp; Rank This Program</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Interview Metadata Row: Date, Format, Gut-Check Vibe -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                    <div class="sm:col-span-4">
+                        <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">Interview Date</label>
+                        <input type="date" value="${imp.date || ''}" onchange="updateImpressionField('${activeProg.id}', 'date', this.value)" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">
+                    </div>
+
+                    <div class="sm:col-span-3">
+                        <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">Format</label>
+                        <select onchange="updateImpressionField('${activeProg.id}', 'format', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium focus:outline-hidden focus:border-indigo-600">
+                            <option value="In-Person" ${imp.format === 'In-Person' ? 'selected' : ''}>In-Person</option>
+                            <option value="Virtual" ${imp.format === 'Virtual' ? 'selected' : ''}>Virtual</option>
+                            <option value="Second Look" ${imp.format === 'Second Look' ? 'selected' : ''}>Second Look</option>
+                        </select>
+                    </div>
+
+                    <div class="sm:col-span-5">
+                        <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">Overall Gut Check</label>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            ${gutOptions.map(opt => {
+                                const isSelected = (imp.gutCheck || 'Solid Contender') === opt;
+                                const activeStyle = GUT_CHECK_STYLES[opt];
+                                return `
+                                    <button type="button" onclick="updateImpressionField('${activeProg.id}', 'gutCheck', '${opt}')" class="px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all ${
+                                        isSelected
+                                            ? activeStyle
+                                            : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                    }">
+                                        ${opt}
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Structured High-Yield Prompts -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400 mb-1.5">1. Resident Vibe &amp; Camaderie</label>
+                        <textarea rows="3" oninput="updateImpressionField('${activeProg.id}', 'vibe', this.value)" placeholder="How did the residents interact at the social and lunch? Did they seem happy and supported?" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">${imp.vibe || ''}</textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400 mb-1.5">2. Leadership, Faculty &amp; Teaching</label>
+                        <textarea rows="3" oninput="updateImpressionField('${activeProg.id}', 'leadership', this.value)" placeholder="Was the PD approachable? Are didactics protected? How is mentorship & fellowship placement?" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">${imp.leadership || ''}</textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400 mb-1.5">3. Schedule, Call &amp; Wellness</label>
+                        <textarea rows="3" oninput="updateImpressionField('${activeProg.id}', 'schedule', this.value)" placeholder="Inpatient/ICU workload, night float vs 24h call, commute between hospital sites, benefits..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">${imp.schedule || ''}</textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400 mb-1.5">4. Standout Green Flags / Red Flags</label>
+                        <textarea rows="3" oninput="updateImpressionField('${activeProg.id}', 'flags', this.value)" placeholder="What stood out most (positive or negative) that you want to remember in February?" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">${imp.flags || ''}</textarea>
+                    </div>
+                </div>
+
+                <!-- General Summary Notes (Synced directly with My Rank List) -->
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">5. Overall Summary Notes &amp; Follow-Up Questions</label>
+                        <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">Synced with My Rank List</span>
+                    </div>
+                    <textarea rows="3" oninput="updateNotes('${activeProg.id}', this.value)" placeholder="Overall takeaway, people to send thank-you emails to, or questions for second look..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-hidden focus:border-indigo-600">${activeProg.notes || ''}</textarea>
+                </div>
+            `;
+
+            lucide.createIcons();
+        }
+
+        // -----------------------------------------------------------------
+        // 4. MY RANK LIST LOGIC
+        // -----------------------------------------------------------------
+        function calcProgramScore(prog) {
+            const totalWeight = state.categories.reduce((s, c) => s + c.weight, 0);
+            if (!totalWeight) return 0;
+            let pts = 0;
+            state.categories.forEach(c => {
+                const raw = prog.scores[c.id] ?? Math.round(state.scaleMax * 0.7);
+                pts += (raw / state.scaleMax) * 100 * (c.weight / totalWeight);
+            });
+            return Math.round(pts * 10) / 10;
+        }
+
+        function addProgram(e) {
+            e.preventDefault();
+            const nameEl = document.getElementById('input-prog-name');
+            const cityEl = document.getElementById('input-prog-city');
+            const name = nameEl.value.trim();
+            if (!name) return;
+
+            const defVal = Math.max(1, Math.round(state.scaleMax * 0.7));
+            const scores = {};
+            state.categories.forEach(c => { scores[c.id] = defVal; });
+
+            const id = 'p_' + Date.now();
+            const newProg = {
+                id,
+                name,
+                city: cityEl.value.trim(),
+                notes: '',
+                scores
+            };
+            ensureProgramImpressions(newProg);
+            state.programs.push(newProg);
+            state.expandedIds[id] = true;
+            if (!state.selectedImpressionId) state.selectedImpressionId = id;
+            nameEl.value = '';
+            cityEl.value = '';
+
+            persist();
+            renderRankList();
+            notify(`Added "${name}"`);
+        }
+
+        function moveProgram(idx, dir) {
+            const target = idx + dir;
+            if (target < 0 || target >= state.programs.length) return;
+            [state.programs[idx], state.programs[target]] = [state.programs[target], state.programs[idx]];
+            persist();
+            renderRankList();
+        }
+
+        function sortByScore() {
+            state.programs.sort((a, b) => calcProgramScore(b) - calcProgramScore(a));
+            persist();
+            renderRankList();
+            notify('Sorted list by highest score!');
+        }
+
+        function toggleExpand(id) {
+            state.expandedIds[id] = !state.expandedIds[id];
+            renderRankList();
+        }
+
+        function updateScore(progId, catId, val) {
+            const p = state.programs.find(x => x.id === progId);
+            if (!p) return;
+            p.scores[catId] = Number(val);
+            persist();
+            renderRankList();
+        }
+
+        function updateNotes(progId, text) {
+            const p = state.programs.find(x => x.id === progId);
+            if (!p) return;
+            p.notes = text;
+            persist();
+        }
+
+        function deleteProgram(id) {
+            state.programs = state.programs.filter(p => p.id !== id);
+            delete state.expandedIds[id];
+            if (state.selectedImpressionId === id) {
+                state.selectedImpressionId = state.programs[0]?.id || '';
+            }
+            persist();
+            renderRankList();
+            renderImpressionsPage();
+            notify('Program removed');
+        }
+
+        function renderRankList() {
+            const count = state.programs.length;
+            document.getElementById('nav-count-badge').textContent = count;
+            document.getElementById('mnav-count-badge').textContent = count;
+
+            // Render compact weight pills strip
+            document.getElementById('weight-pill-strip').innerHTML = state.categories.map(c => `
+                <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    ${c.name}: <strong>${c.weight}%</strong>
+                </span>
+            `).join('');
+
+            const emptyEl = document.getElementById('empty-list-state');
+            const listEl = document.getElementById('program-cards-container');
+
+            if (count === 0) {
+                emptyEl.classList.remove('hidden');
+                listEl.innerHTML = '';
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            listEl.innerHTML = state.programs.map((prog, index) => {
+                const score = calcProgramScore(prog);
+                const open = !!state.expandedIds[prog.id];
+                const isTop = index === 0;
+
+                return `
+                    <article class="bg-white dark:bg-slate-900 rounded-2xl border ${isTop ? 'border-indigo-400 dark:border-indigo-600' : 'border-slate-200 dark:border-slate-800'} shadow-2xs overflow-hidden transition-all">
+                        <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            
+                            <!-- Left: Rank Badge & Name -->
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-11 h-11 rounded-xl ${isTop ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200'} font-extrabold text-base flex items-center justify-center shrink-0">
+                                    #${index + 1}
+                                </div>
+                                <div>
+                                    <h2 class="font-bold text-base sm:text-lg leading-snug">${prog.name}</h2>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">${prog.city || 'No city listed'}</p>
+                                </div>
+                            </div>
+
+                            <!-- Right: Score + Move + Rate Toggle -->
+                            <div class="flex items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
+                                <div class="text-left sm:text-right mr-1">
+                                    <div class="text-[11px] uppercase font-bold text-slate-400">Score</div>
+                                    <div class="font-extrabold text-lg text-indigo-600 dark:text-indigo-400">${score}<span class="text-xs text-slate-400 font-normal">/100</span></div>
+                                </div>
+
+                                <div class="flex items-center gap-1">
+                                    <button onclick="moveProgram(${index}, -1)" ${index === 0 ? 'disabled' : ''} title="Move Up" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30">
+                                        <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="moveProgram(${index}, 1)" ${index === count - 1 ? 'disabled' : ''} title="Move Down" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30">
+                                        <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+
+                                <button onclick="toggleExpand('${prog.id}')" class="px-3.5 py-2 rounded-xl ${open ? 'bg-slate-900 dark:bg-slate-700 text-white' : 'bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'} text-xs font-semibold transition-colors">
+                                    ${open ? 'Done' : 'Rate & Notes'}
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Expandable Sliders & Notes Drawer -->
+                        ${open ? `
+                            <div class="px-5 py-5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 space-y-5">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                                    ${state.categories.map(c => {
+                                        const val = prog.scores[c.id] ?? Math.round(state.scaleMax * 0.7);
+                                        return `
+                                            <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                                <div class="flex items-center justify-between text-xs mb-2">
+                                                    <span class="font-semibold truncate pr-2">${c.name} <span class="text-slate-400">(${c.weight}%)</span></span>
+                                                    <span class="font-bold text-indigo-600 dark:text-indigo-400 shrink-0">${val}/${state.scaleMax}</span>
+                                                </div>
+                                                <input type="range" min="1" max="${state.scaleMax}" value="${val}" oninput="updateScore('${prog.id}', '${c.id}', this.value)" class="w-full">
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between mb-1.5">
+                                        <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Interview Notes &amp; Pros/Cons</label>
+                                        <button type="button" onclick="openProgramImpressions('${prog.id}')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                            Open Full Interview Impressions &rarr;
+                                        </button>
+                                    </div>
+                                    <textarea rows="2" oninput="updateNotes('${prog.id}', this.value)" placeholder="Jot down thoughts from interview day, resident vibe, or location..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:outline-hidden focus:border-indigo-600">${prog.notes || ''}</textarea>
+                                </div>
+
+                                <div class="flex justify-end">
+                                    <button onclick="deleteProgram('${prog.id}')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
+                                        Remove Program
+                                    </button>
+                                </div>
+                            </div>
+                        ` : ''}
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function openProgramImpressions(progId) {
+            state.selectedImpressionId = progId;
+            switchPage('impressions');
+        }
+
+        // -----------------------------------------------------------------
+        // 5. REAL EXCEL (.XLSX) EXPORT VIA SHEETJS (3 SHEETS)
+        // -----------------------------------------------------------------
+        function exportToExcel() {
+            if (typeof XLSX === 'undefined') {
+                notify('Excel library still loading — please try again in a second.');
+                return;
+            }
+
+            // Sheet 1: Ranked Programs & Scores
+            const sheet1Rows = state.programs.map((prog, index) => {
+                ensureProgramImpressions(prog);
+                const row = {
+                    'Rank': index + 1,
+                    'Program Name': prog.name,
+                    'City / State': prog.city || '',
+                    'Gut Check': prog.impressions.gutCheck || '',
+                    'Weighted Score (out of 100)': calcProgramScore(prog)
+                };
+                state.categories.forEach(c => {
+                    row[`${c.name} (${c.weight}%) [1-${state.scaleMax}]`] = prog.scores[c.id] ?? '';
+                });
+                row['Summary Notes'] = prog.notes || '';
+                return row;
+            });
+
+            if (sheet1Rows.length === 0) {
+                sheet1Rows.push({ 'Rank': '', 'Program Name': 'No programs added yet' });
+            }
+
+            // Sheet 2: Structured Interview Impressions
+            const sheet2Rows = state.programs.map((prog, index) => {
+                ensureProgramImpressions(prog);
+                const imp = prog.impressions;
+                return {
+                    'Current Rank': index + 1,
+                    'Program Name': prog.name,
+                    'City / State': prog.city || '',
+                    'Interview Date': imp.date || '',
+                    'Format': imp.format || '',
+                    'Gut Check': imp.gutCheck || '',
+                    'Resident Vibe & Camaderie': imp.vibe || '',
+                    'Leadership, Faculty & Teaching': imp.leadership || '',
+                    'Schedule, Call & Wellness': imp.schedule || '',
+                    'Green Flags / Red Flags': imp.flags || '',
+                    'Overall Summary Notes': prog.notes || ''
+                };
+            });
+
+            if (sheet2Rows.length === 0) {
+                sheet2Rows.push({ 'Current Rank': '', 'Program Name': 'No interview notes recorded yet' });
+            }
+
+            // Sheet 3: Category Weights & Settings
+            const sheet3Rows = state.categories.map(c => ({
+                'Evaluation Category': c.name,
+                'Weight (%)': c.weight,
+                'Rating Scale': `1 to ${state.scaleMax}`
+            }));
+
+            const wb = XLSX.utils.book_new();
+            const ws1 = XLSX.utils.json_to_sheet(sheet1Rows);
+            const ws2 = XLSX.utils.json_to_sheet(sheet2Rows);
+            const ws3 = XLSX.utils.json_to_sheet(sheet3Rows);
+
+            // Auto-size columns nicely
+            ws1['!cols'] = [{ wch: 6 }, { wch: 32 }, { wch: 18 }, { wch: 16 }, { wch: 24 }, ...state.categories.map(() => ({ wch: 20 })), { wch: 42 }];
+            ws2['!cols'] = [{ wch: 12 }, { wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 36 }, { wch: 36 }, { wch: 36 }, { wch: 36 }, { wch: 40 }];
+            ws3['!cols'] = [{ wch: 28 }, { wch: 14 }, { wch: 16 }];
+
+            XLSX.utils.book_append_sheet(wb, ws1, 'Ranked List & Scores');
+            XLSX.utils.book_append_sheet(wb, ws2, 'Interview Impressions');
+            XLSX.utils.book_append_sheet(wb, ws3, 'Category Weights');
+
+            XLSX.writeFile(wb, 'My-Residency-Rank-Order-List.xlsx');
+            notify('Exported My-Residency-Rank-Order-List.xlsx');
+        }
+
+        // -----------------------------------------------------------------
+        // 6. SETTINGS MODAL (WEIGHTS, SCALE, BACKUP)
+        // -----------------------------------------------------------------
+        function openSettings(tab = 'weights') {
+            document.getElementById('settings-modal').classList.remove('hidden');
+            switchSettingsTab(tab);
+            renderSettings();
+            lucide.createIcons();
+        }
+
+        function closeSettings() {
+            document.getElementById('settings-modal').classList.add('hidden');
+            renderRankList();
+        }
+
+        function switchSettingsTab(tab) {
+            ['weights', 'scale', 'backup'].forEach(t => {
+                const active = t === tab;
+                document.getElementById(`sec-${t}`).classList.toggle('hidden', !active);
+                document.getElementById(`stab-${t}`).className = active
+                    ? 'py-2.5 border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 transition-colors'
+                    : 'py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white transition-colors';
+            });
+        }
+
+        function renderSettings() {
+            const total = state.categories.reduce((s, c) => s + c.weight, 0);
+            const totalEl = document.getElementById('weight-total-label');
+            totalEl.textContent = `Total Weight: ${total}%`;
+            totalEl.className = total === 100
+                ? 'text-sm font-bold text-emerald-600 dark:text-emerald-400'
+                : 'text-sm font-bold text-amber-600 dark:text-amber-400';
+
+            document.getElementById('settings-cat-list').innerHTML = state.categories.map(c => `
+                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <input type="text" value="${c.name.replace(/"/g, '&quot;')}" onchange="renameCategory('${c.id}', this.value)" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold">
+                    <div class="flex items-center gap-2.5">
+                        <input type="range" min="0" max="100" value="${c.weight}" oninput="setCategoryWeight('${c.id}', this.value)" class="w-28 sm:w-36">
+                        <input type="number" min="0" max="100" value="${c.weight}" onchange="setCategoryWeight('${c.id}', this.value)" class="w-14 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-center">
+                        <span class="text-xs text-slate-400">%</span>
+                        <button onclick="removeCategory('${c.id}')" title="Remove Category" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            // Scale button states
+            document.getElementById('btn-scale-10').className = state.scaleMax === 10
+                ? 'p-4 rounded-2xl border-2 border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-left transition-all'
+                : 'p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 text-left transition-all';
+            document.getElementById('btn-scale-5').className = state.scaleMax === 5
+                ? 'p-4 rounded-2xl border-2 border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-left transition-all'
+                : 'p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 text-left transition-all';
+
+            lucide.createIcons();
+        }
+
+        function renameCategory(id, name) {
+            const c = state.categories.find(x => x.id === id);
+            if (c && name.trim()) {
+                c.name = name.trim();
+                persist();
+            }
+        }
+
+        function setCategoryWeight(id, val) {
+            const c = state.categories.find(x => x.id === id);
+            if (!c) return;
+            c.weight = Math.max(0, Math.min(100, Number(val) || 0));
+            persist();
+            renderSettings();
+            renderRankList();
+        }
+
+        function removeCategory(id) {
+            if (state.categories.length <= 1) {
+                notify('Keep at least one category.');
+                return;
+            }
+            state.categories = state.categories.filter(c => c.id !== id);
+            state.programs.forEach(p => { delete p.scores[id]; });
+            persist();
+            renderSettings();
+            renderRankList();
+        }
+
+        function addCustomCategory(e) {
+            e.preventDefault();
+            const nameEl = document.getElementById('new-cat-name');
+            const weightEl = document.getElementById('new-cat-weight');
+            const name = nameEl.value.trim();
+            if (!name) return;
+
+            const id = 'c_' + Date.now();
+            const weight = Math.max(1, Math.min(100, Number(weightEl.value) || 15));
+            state.categories.push({ id, name, weight });
+
+            const defVal = Math.max(1, Math.round(state.scaleMax * 0.7));
+            state.programs.forEach(p => { p.scores[id] = defVal; });
+
+            nameEl.value = '';
+            persist();
+            renderSettings();
+            renderRankList();
+            notify(`Added "${name}"`);
+        }
+
+        function autoBalanceWeights() {
+            const total = state.categories.reduce((s, c) => s + c.weight, 0);
+            if (!total) {
+                const even = Math.floor(100 / state.categories.length);
+                state.categories.forEach((c, i) => {
+                    c.weight = i === 0 ? 100 - even * (state.categories.length - 1) : even;
+                });
+            } else {
+                let used = 0;
+                state.categories.forEach((c, i) => {
+                    if (i === state.categories.length - 1) {
+                        c.weight = Math.max(0, 100 - used);
+                    } else {
+                        c.weight = Math.round((c.weight / total) * 100);
+                        used += c.weight;
+                    }
+                });
+            }
+            persist();
+            renderSettings();
+            renderRankList();
+            notify('Weights balanced to 100%');
+        }
+
+        function changeScale(newMax) {
+            if (state.scaleMax === newMax) return;
+            const oldMax = state.scaleMax;
+            state.programs.forEach(p => {
+                Object.keys(p.scores).forEach(cid => {
+                    p.scores[cid] = Math.max(1, Math.min(newMax, Math.round((p.scores[cid] / oldMax) * newMax)));
+                });
+            });
+            state.scaleMax = newMax;
+            persist();
+            renderSettings();
+            renderRankList();
+            notify(`Switched to 1–${newMax} scale`);
+        }
+
+        // Backups & Clear Sample Data
+        function downloadBackup() {
+            const blob = new Blob([JSON.stringify({
+                scaleMax: state.scaleMax,
+                categories: state.categories,
+                programs: state.programs
+            }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'MatchCompass-Backup.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            notify('Downloaded JSON backup');
+        }
+
+        function restoreBackup(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    if (Array.isArray(data.categories) && Array.isArray(data.programs)) {
+                        state.categories = data.categories;
+                        state.programs = data.programs;
+                        if (data.scaleMax === 5 || data.scaleMax === 10) state.scaleMax = data.scaleMax;
+                        persist();
+                        renderSettings();
+                        renderRankList();
+                        notify('Backup restored!');
+                    }
+                } catch (err) {
+                    notify('Could not read backup file.');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function clearAllPrograms() {
+            state.programs = [];
+            state.expandedIds = {};
+            state.selectedImpressionId = '';
+            persist();
+            renderRankList();
+            renderImpressionsPage();
+            closeSettings();
+            switchPage('ranklist');
+            notify('Sample data cleared — ready for your list!');
+        }
+
+        function loadSamplePrograms() {
+            state.programs = structuredClone(SAMPLE_PROGRAMS);
+            state.programs.forEach(ensureProgramImpressions);
+            state.selectedImpressionId = state.programs[0]?.id || '';
+            persist();
+            renderRankList();
+            renderImpressionsPage();
+            notify('Loaded 3 sample programs');
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
