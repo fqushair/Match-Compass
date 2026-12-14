@@ -1895,7 +1895,7 @@
             getSnapshot,
             getLocalSnapshot: () => readLocalSnapshot(),
             getAccountSnapshot: userId => readLocalSnapshot(`${STORAGE_KEY}_user_${userId}`),
-            hasLocalData: () => !!localStorage.getItem(STORAGE_KEY),
+            hasLocalData: () => !!readLocalSnapshot(),
             loadLocalSnapshot
         };
     </script>
@@ -1939,6 +1939,7 @@
         let activeUser = null;
         let cloudReady = false;
         let pendingSaveTimer = null;
+        let saveQueue = Promise.resolve();
 
         function setSaveStatus(text) {
             saveStatus.textContent = text;
@@ -2031,20 +2032,23 @@
             const currentSnapshot = JSON.parse(JSON.stringify(snapshot));
             clearTimeout(pendingSaveTimer);
             setSaveStatus('Saving to your account…');
-            pendingSaveTimer = setTimeout(async () => {
-                if (!cloudReady || activeUser?.uid !== userId) return;
-                try {
-                    await setDoc(doc(db, 'users', userId), {
-                        state: currentSnapshot,
-                        updatedAt: serverTimestamp()
-                    });
-                    cacheAccountSnapshot(userId, currentSnapshot);
-                    if (activeUser?.uid === userId) setSaveStatus('Saved to your account');
-                } catch (error) {
-                    console.error('Could not save MatchCompass account data:', error);
-                    if (activeUser?.uid === userId) setSaveStatus('Cloud save failed');
-                    window.notify(`Could not save to your account: ${error.message}`);
-                }
+            pendingSaveTimer = setTimeout(() => {
+                const save = async () => {
+                    if (!cloudReady || activeUser?.uid !== userId) return;
+                    try {
+                        await setDoc(doc(db, 'users', userId), {
+                            state: currentSnapshot,
+                            updatedAt: serverTimestamp()
+                        });
+                        cacheAccountSnapshot(userId, currentSnapshot);
+                        if (activeUser?.uid === userId) setSaveStatus('Saved to your account');
+                    } catch (error) {
+                        console.error('Could not save MatchCompass account data:', error);
+                        if (activeUser?.uid === userId) setSaveStatus('Cloud save failed');
+                        window.notify(`Could not save to your account: ${error.message}`);
+                    }
+                };
+                saveQueue = saveQueue.then(save, save);
             }, 900);
         };
 
