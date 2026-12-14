@@ -113,8 +113,15 @@
                     </button>
                 </nav>
 
-                <!-- Right Header Controls: Excel Export + Settings + Light/Dark Toggle -->
+                <!-- Right Header Controls: Authentication + Excel Export + Settings + Theme -->
                 <div class="flex items-center gap-2">
+                    <button id="google-sign-in-button" onclick="handleSignIn()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                        <span class="hidden sm:inline">Sign in with Google</span>
+                        <span class="sm:hidden">Sign in</span>
+                    </button>
+                    <button id="google-sign-out-button" onclick="handleSignOut()" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                        Sign out
+                    </button>
                     <button onclick="exportToExcel()" title="Export to Excel (.xlsx)" class="hidden sm:flex px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold transition-colors items-center gap-1.5">
                         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                         <span class="hidden lg:inline">Export Excel</span>
@@ -1734,6 +1741,61 @@
         }
 
         window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            onAuthStateChanged,
+            signInWithPopup,
+            signOut
+        } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+        const firebaseConfig = {
+            apiKey: 'AIzaSyDxzQ6SOXXNAPqUo2rEBtracR5JpqkxEOk',
+            authDomain: 'match-compass.firebaseapp.com',
+            projectId: 'match-compass',
+            storageBucket: 'match-compass.firebasestorage.app',
+            messagingSenderId: '617195700852',
+            appId: '1:617195700852:web:6237ed6b10c2d01c264721'
+        };
+
+        const auth = getAuth(initializeApp(firebaseConfig));
+        const provider = new GoogleAuthProvider();
+        const signInButton = document.getElementById('google-sign-in-button');
+        const signOutButton = document.getElementById('google-sign-out-button');
+
+        onAuthStateChanged(auth, user => {
+            signInButton.classList.toggle('hidden', !!user);
+            signOutButton.classList.toggle('hidden', !user);
+            signOutButton.title = user
+                ? `Signed in as ${user.displayName || user.email || 'Google account'}`
+                : 'Sign out of Google';
+        });
+
+        window.handleSignIn = async function () {
+            signInButton.disabled = true;
+            try {
+                const result = await signInWithPopup(auth, provider);
+                window.notify(`Signed in as ${result.user.displayName || result.user.email || 'Google user'}`);
+            } catch (error) {
+                console.error('Google sign-in error:', error);
+                window.notify(`Google sign-in failed: ${error.message}`);
+            } finally {
+                signInButton.disabled = false;
+            }
+        };
+
+        window.handleSignOut = async function () {
+            try {
+                await signOut(auth);
+                window.notify('Signed out');
+            } catch (error) {
+                console.error('Google sign-out error:', error);
+                window.notify(`Google sign-out failed: ${error.message}`);
+            }
+        };
     </script>
 </body>
 </html>
